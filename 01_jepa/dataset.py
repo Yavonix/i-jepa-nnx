@@ -1,7 +1,7 @@
 import grain
+import jax
 import numpy as np
 from datasets import load_dataset
-import jax
 
 
 def get_dataloader():
@@ -18,14 +18,14 @@ def get_dataloader():
         .to_iter_dataset()
     )
 
-    # ds = grain.experimental.device_put(
-    #     ds=ds,
-    #     device=jax.devices()[0],
-    #     cpu_buffer_size=4,
-    #     device_buffer_size=2,
-    # )
+    ds = grain.experimental.device_put(
+        ds=ds,
+        device=jax.devices()[0],
+        cpu_buffer_size=4,
+        device_buffer_size=2,
+    )
 
-    print(next(iter(ds))["image"].shape)
+    return ds
 
 
 if __name__ == "__main__":

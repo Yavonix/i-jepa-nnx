@@ -1,9 +1,12 @@
-import optax
-from jepa import ViTEncoder, ViTPredictor, JEPA
-from flax import nnx
+from typing import Any
+
 import jax
+import optax
+from dataset import get_dataloader
+from einops import rearrange
+from flax import nnx
 from jax import numpy as jnp
-from einops import rearrange, repeat
+from jepa import JEPA, ViTEncoder, ViTPredictor
 
 
 def compute_loss(
@@ -43,7 +46,7 @@ def compute_loss(
 
 
 @nnx.jit
-def train(jepa: JEPA, imgs: jax.Array, ema: nnx.EMA, optimiser: nnx.Optimizer):
+def train(jepa: JEPA, ema: nnx.EMA, optimiser: nnx.Optimizer, imgs: jax.Array):
     loss, grad = nnx.value_and_grad(
         compute_loss, argnums=nnx.DiffState(0, optimiser.wrt)
     )(jepa, imgs)
@@ -91,7 +94,46 @@ if __name__ == "__main__":
         rngs=rngs,
     )
 
+    def compute_model_size(model: nnx.Module):
+        params = nnx.state(model, nnx.Param)
+        leaves = jax.tree.leaves(params)
+        return sum(x.nbytes for x in leaves) / 1024**2
+
     # TODO: Look at adamw
     tx = optax.adam(1e-4)
     wrt = nnx.All(nnx.Param, nnx.Not(nnx.PathContains("tgt_encoder")))
     optimiser = nnx.Optimizer(jepa, tx=tx, wrt=wrt)
+
+    print(f"encoder: {compute_model_size(ctx_encoder)} MB")
+    print(f"predictor: {compute_model_size(predictor)} MB")
+    print(f"total jepa: {compute_model_size(jepa)} MB")
+
+    dataloader = get_dataloader()
+
+    cached_train_step = nnx.cached_partial(train, jepa, ema, optimiser)
+
+    compiled = train.lower(
+        jepa, ema, optimiser, next(iter(dataloader))["image"]
+    ).compile()
+    stats: Any = compiled.memory_analysis()
+
+    total = (
+        stats.argument_size_in_bytes
+        + stats.output_size_in_bytes
+        + stats.temp_size_in_bytes
+        - stats.alias_size_in_bytes
+    )
+
+    print(f"estimated memory requirement: {total / 1024**3:.2f} GiB")
+
+    # print(stats)
+
+    n_epochs = 100
+
+    for epoch in range(n_epochs):
+        for batch_idx, batch in enumerate(dataloader):
+            image = batch["image"]
+
+            loss = cached_train_step(image)
+
+            print(f"{epoch}.{batch_idx} loss={loss}")

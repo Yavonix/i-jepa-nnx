@@ -1,12 +1,11 @@
 from __future__ import annotations
-import functools
 
 import jax
-from einops import pack, rearrange
+from einops import rearrange
 from flax import nnx
 from jax import Array
 from jax import numpy as jnp
-from shape_extensions import Int, IntTuple, IntVar
+from shape_extensions import Int, IntVar
 
 
 class MixedRope[NHead: IntVar, HeadDim: IntVar](nnx.Module):
