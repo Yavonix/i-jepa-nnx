@@ -1,5 +1,3 @@
-from typing import Any
-
 import jax
 import optax
 from dataset import get_dataloader
@@ -18,6 +16,8 @@ def compute_loss(
         predictions,  # (b, m, static_size, d_encoder)
         tgt_mask,  # bool: (b, m, h, w)
     ) = jepa(imgs)
+
+    img_variance = tgt_patches.std(axis=0).mean()
 
     b = tgt_patches.shape[0]
     static_size = predictions.shape[-2]
@@ -42,17 +42,17 @@ def compute_loss(
 
     loss = optax.l2_loss(predictions, tgt_patches).mean(axis=-1)  # (b, m, t)
 
-    return jnp.mean(loss, where=valid)
+    return jnp.mean(loss, where=valid), img_variance
 
 
 @nnx.jit
 def train(jepa: JEPA, ema: nnx.EMA, optimiser: nnx.Optimizer, imgs: jax.Array):
-    loss, grad = nnx.value_and_grad(
-        compute_loss, argnums=nnx.DiffState(0, optimiser.wrt)
+    (loss, img_variance), grad = nnx.value_and_grad(
+        compute_loss, argnums=nnx.DiffState(0, optimiser.wrt), has_aux=True
     )(jepa, imgs)
     optimiser.update(jepa, grad)
     ema.update(jepa.ctx_encoder)
-    return loss
+    return loss, img_variance
 
 
 if __name__ == "__main__":
@@ -110,21 +110,21 @@ if __name__ == "__main__":
 
     dataloader = get_dataloader()
 
+    # compiled = train.lower(
+    #     jepa, ema, optimiser, next(iter(dataloader))["image"]
+    # ).compile()
+    # stats: Any = compiled.memory_analysis()
+
+    # total = (
+    #     stats.argument_size_in_bytes
+    #     + stats.output_size_in_bytes
+    #     + stats.temp_size_in_bytes
+    #     - stats.alias_size_in_bytes
+    # )
+
+    # print(f"estimated memory requirement: {total / 1024**3:.2f} GiB")
+
     cached_train_step = nnx.cached_partial(train, jepa, ema, optimiser)
-
-    compiled = train.lower(
-        jepa, ema, optimiser, next(iter(dataloader))["image"]
-    ).compile()
-    stats: Any = compiled.memory_analysis()
-
-    total = (
-        stats.argument_size_in_bytes
-        + stats.output_size_in_bytes
-        + stats.temp_size_in_bytes
-        - stats.alias_size_in_bytes
-    )
-
-    print(f"estimated memory requirement: {total / 1024**3:.2f} GiB")
 
     # print(stats)
 
@@ -134,6 +134,6 @@ if __name__ == "__main__":
         for batch_idx, batch in enumerate(dataloader):
             image = batch["image"]
 
-            loss = cached_train_step(image)
+            loss, image_variance = cached_train_step(image)
 
-            print(f"{epoch}.{batch_idx} loss={loss}")
+            print(f"{epoch}.{batch_idx} loss={loss}, img_variance={image_variance}")

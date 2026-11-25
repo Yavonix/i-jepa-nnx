@@ -14,7 +14,7 @@ def get_dataloader():
         .seed(42)
         .shuffle()
         .map(lambda r: {"image": np.asarray(r["image"], dtype=np.float32) / 255.0})
-        .batch(128, drop_remainder=True)
+        .batch(64, drop_remainder=True)
         .to_iter_dataset()
     )
 
