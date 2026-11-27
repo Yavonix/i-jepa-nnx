@@ -1,32 +1,44 @@
 import grain
 import jax
 import numpy as np
-from datasets import load_dataset
+from datasets import Dataset, load_dataset
 
 
-def get_dataloader():
-    hf_dataset = load_dataset("jxie/stl10")
-    hf_train = hf_dataset["unlabeled"]
-    print(hf_train)
+def get_dataloader(ds: Dataset, batch_size=64):
+    has_label = "label" in ds.features
 
-    ds = (
-        grain.MapDataset.source(hf_train)  # pyrefly: ignore[bad-argument-type]
+    map_ds = (
+        grain.MapDataset.source(ds)  # pyrefly: ignore[bad-argument-type]
         .seed(42)
         .shuffle()
-        .map(lambda r: {"image": np.asarray(r["image"], dtype=np.float32) / 255.0})
-        .batch(64, drop_remainder=True)
-        .to_iter_dataset()
+        .map(
+            lambda r: {
+                "image": np.asarray(r["image"], dtype=np.float32) / 255.0,
+                **({"label": r["label"]} if has_label else {}),
+            }
+        )
+        .batch(batch_size, drop_remainder=True)
+        .repeat()
     )
 
-    ds = grain.experimental.device_put(
-        ds=ds,
+    steps_per_epoch = len(ds) // batch_size
+
+    iter_ds = map_ds.to_iter_dataset()
+
+    iter_ds = grain.experimental.device_put(
+        ds=iter_ds,
         device=jax.devices()[0],
         cpu_buffer_size=4,
         device_buffer_size=2,
     )
 
-    return ds
+    return iter_ds, steps_per_epoch
 
 
 if __name__ == "__main__":
-    k = get_dataloader()
+    hf_dataset = load_dataset("jxie/stl10")
+    # hf_jepa_train = hf_dataset["unlabeled"]
+    hf_head_train = hf_dataset["train"]
+    ds, steps = get_dataloader(hf_head_train, 64)
+    print(steps)
+    print(next(iter(ds)))
