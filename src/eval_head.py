@@ -44,10 +44,10 @@ def eval_head(
     metrics.update(values=loss, logits=logits, labels=y)
 
 
-if __name__ == "__main__":
+def main():
     config = TrainConfig("train-3")
 
-    step = 133_000
+    step = 157_000
     batch_size = 100
     root = epath.Path("/var/tmp/jepa") / config.name
     mgr = make_checkpointer(root)
@@ -81,11 +81,9 @@ if __name__ == "__main__":
         train_head, state.jepa, head, optimiser, metrics
     )
 
-    cached_eval_head = eval_head = nnx.cached_partial(
-        eval_head, state.jepa, head, metrics
-    )
+    cached_eval_head = nnx.cached_partial(eval_head, state.jepa, head, metrics)
 
-    for epoch in range(100):
+    for epoch in range(2):
         head.train()
         metrics.reset()
         for _ in range(train_steps):
@@ -104,3 +102,7 @@ if __name__ == "__main__":
 
     train_iter.close()
     eval_iter.close()
+
+
+if __name__ == "__main__":
+    main()
