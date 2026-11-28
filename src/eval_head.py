@@ -1,11 +1,12 @@
 import jax
 import optax
-from checkpointing import initialise_or_restore, make_checkpointer
-from config import TrainConfig
-from dataset import get_dataloader
 from datasets import load_dataset
 from etils import epath
 from flax import nnx
+
+from checkpointing import initialise_or_restore, make_checkpointer
+from config import TrainConfig
+from dataset import get_dataloader
 from jepa import JEPA
 
 
@@ -47,7 +48,7 @@ def eval_head(
 def main():
     config = TrainConfig("train-3")
 
-    step = 157_000
+    step = 133_000
     batch_size = 100
     root = epath.Path("/var/tmp/jepa") / config.name
     mgr = make_checkpointer(root)
@@ -83,7 +84,7 @@ def main():
 
     cached_eval_head = nnx.cached_partial(eval_head, state.jepa, head, metrics)
 
-    for epoch in range(2):
+    for epoch in range(100):
         head.train()
         metrics.reset()
         for _ in range(train_steps):
