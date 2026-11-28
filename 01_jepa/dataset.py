@@ -38,7 +38,7 @@ def get_dataloader(ds: Dataset, batch_size=64):
 if __name__ == "__main__":
     hf_dataset = load_dataset("jxie/stl10")
     # hf_jepa_train = hf_dataset["unlabeled"]
-    hf_head_train = hf_dataset["train"]
+    hf_head_train = hf_dataset["unlabeled"]
     ds, steps = get_dataloader(hf_head_train, 64)
     print(steps)
-    print(next(iter(ds)))
+    # print(next(iter(ds)))
